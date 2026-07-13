@@ -1,6 +1,6 @@
 # xueheng-skills
 
-这是我（李学恒）自己制作、日常使用的一批 [Claude Code](https://claude.com/claude-code) Skills，涵盖学术科研（文献检索、文献综述、PDF 转换）、内容生产（幻灯片、配图、Word 转换）与中文写作规范等方向。整理开源出来，希望对同样用 Claude Code 做科研和内容工作的朋友有用。
+这是我自己制作、日常使用的一批 [Claude Code](https://claude.com/claude-code) Skills，涵盖学术科研（文献检索、文献综述、PDF 转换）、内容生产（幻灯片、配图、Word 转换）与中文写作规范等方向。整理开源出来，希望对同样用 Claude Code 做科研和内容工作的朋友有用。
 
 ## 使用方法
 
@@ -43,6 +43,6 @@ cp -R skills/academic-paper-search ~/.claude/skills/
 简单来说：
 
 - ✅ 你可以自由使用、修改、分享这些 skills；
-- ✅ 需注明出处（作者：李学恒 / Xueheng Li，及本仓库地址）；
+- ✅ 需注明出处（本仓库地址）；
 - ❌ 不得用于商业盈利目的；
 - 如需商业授权，请联系作者本人。
