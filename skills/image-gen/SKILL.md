@@ -1,7 +1,7 @@
 ---
 name: image-gen
-description: 为文章生成AI配图。分析文章内容，生成1张封面横幅图和3张文内插图（思维导图/流程图/概念解释图），使用Google AI Studio的Gemini模型（通过代理访问）。当用户提到"生成配图"、"文章插图"、"封面图"、"公众号配图"、"AI配图"时自动启用。Generate AI images for WeChat articles including cover banner and inline illustrations.
-allowed-tools: Bash(python .claude/skills/image-gen/scripts/generate_image.py:*), Bash(python3 .claude/skills/image-gen/scripts/generate_image.py:*), Bash(python claude-config/skills/image-gen/scripts/generate_image.py:*), Bash(python3 claude-config/skills/image-gen/scripts/generate_image.py:*), Bash(mkdir:*), Read, Write, Edit, Glob
+description: 为文章生成AI配图。分析文章内容，生成1张封面横幅图和3张文内插图（思维导图/流程图/概念解释图）。默认走 codex CLI 内置的 image_gen 工具（信息海报类图解的中文文字还原更准），不可用时回退到 Google AI Studio 的 Gemini 模型。当用户提到"生成配图"、"文章插图"、"封面图"、"公众号配图"、"AI配图"时自动启用。Generate AI images for WeChat articles including cover banner and inline illustrations.
+allowed-tools: Bash(python3 ~/.claude/skills/image-gen/scripts/codex_image.py:*), Bash(python3 .claude/skills/image-gen/scripts/codex_image.py:*), Bash(python3 claude-config/skills/image-gen/scripts/codex_image.py:*), Bash(python3 ~/.claude/skills/image-gen/scripts/generate_image.py:*), Bash(python .claude/skills/image-gen/scripts/generate_image.py:*), Bash(python3 .claude/skills/image-gen/scripts/generate_image.py:*), Bash(python claude-config/skills/image-gen/scripts/generate_image.py:*), Bash(python3 claude-config/skills/image-gen/scripts/generate_image.py:*), Bash(mkdir:*), Read, Write, Edit, Glob
 ---
 
 # 插图生成器 (Illustration Image Generator)
@@ -12,9 +12,33 @@ allowed-tools: Bash(python .claude/skills/image-gen/scripts/generate_image.py:*)
 - 1 张封面横幅图（16:9 比例）
 - 3 张文内插图（4:3 或 1:1 比例）—— **紧扣文段内容的思维导图、流程图或概念解释图**
 
-使用 Google AI Studio 的 Gemini 模型（默认 `gemini-3.1-flash-image-preview`，也支持 `gemini-2.5-flash-image`）生成高质量图片。通过本地代理 (127.0.0.1:7890) 访问 Google API。
+## 生成渠道（重要）
 
-**Nano Banana Pro 核心优势（2025年12月）**：
+本技能有两条生成渠道，**默认走渠道 A，失败时才用渠道 B**：
+
+| | 渠道 A（默认） | 渠道 B（回退） |
+|:--|:--|:--|
+| 后端 | codex CLI 内置 `image_gen` 工具（OpenAI GPT Image） | Google AI Studio Gemini（Nano Banana Pro） |
+| 脚本 | `scripts/codex_image.py` | `scripts/generate_image.py` |
+| 依赖 | 本机已登录的 codex CLI，无需 API Key、无需代理 | `~/.claude/config.json` 里的 `google_ai_api_key` + 本地代理 |
+| 尺寸控制 | 无尺寸参数，比例只能写进提示词"建议"（实测 16:9 能遵守） | 支持精确宽高比 |
+| 中文渲染 | 更强，长标签、多文字也能准确还原 | 好 |
+| 擅长 | **信息海报**——流程图、思维导图、对比图、带大量中文标注的图解，信息结构和文字位置抓得更准 | 氛围图、装饰性插画、需要精确比例或批量快速出图的场合 |
+| 单张耗时 | 约 1–3 分钟（要跑一轮 agent） | 约 10–30 秒 |
+
+**选择规则**：
+1. 默认用 `codex_image.py`。**本技能的主力产物（思维导图 / 流程图 / 概念解释图）都是信息海报，正是渠道 A 的强项**——文字还原准、信息结构不乱，值得多花那 1–3 分钟
+2. 它退出码非 0 时（codex 未安装、未登录、模型不可用、未产出图片），改用 `generate_image.py` 重试同一张图
+3. 图里几乎没有文字（纯氛围封面、装饰插画），或需要严格精确的宽高比、或要一次批量出很多张，直接用 `generate_image.py` 换速度
+4. 用户明确指定渠道时听用户的
+
+### 渠道 A 的已知限制
+
+- codex 的 `image_gen` 工具签名只有一个 `prompt` 参数，没有 `size` / `aspect_ratio` / `seed` / `n`。比例靠提示词约束（脚本会把目标比例和参考像素尺寸写进指令，实测 16:9、4:3 都能遵守），并在事后校验实际尺寸，偏差超过 15% 时打印警告（不自动裁剪）。
+- 模型顺序：先用 `~/.codex/config.toml` 里的默认模型，报"模型不可用"再依次退到 `gpt-5.5` → `gpt-5.4`。这是为了防一种情况——配置的模型比本地 codex 版本新时会返回 400 `requires a newer version of Codex`（codex 0.142 配 `gpt-5.6-sol` 就会这样，升到 0.145 后正常）。
+- 每张图会起一个独立的 codex agent 会话，比直接调 API 慢。
+
+**Nano Banana Pro（渠道 B）核心优势**：
 - ✨ **4K原生输出** - 支持2K原生，可扩展至4K超高清
 - 🔤 **完美中文渲染** - 业界领先的中文文字准确度和清晰度
 - 🎯 **物理感知推理** - 基于Gemini 3 Pro，精准理解光影、重力、空间关系
@@ -22,6 +46,13 @@ allowed-tools: Bash(python .claude/skills/image-gen/scripts/generate_image.py:*)
 - 👥 **角色一致性** - 支持最多5个主体跨图像保持高度一致
 
 ## 前置要求
+
+**渠道 A（默认）**：
+
+1. **codex CLI 已安装并登录**：`codex --version` 有输出即可，不需要 API Key，不需要代理
+2. **Python 3.x**（脚本只用标准库）
+
+**渠道 B（回退）**：
 
 1. **API Key 配置**：确保 `~/.claude/config.json` 中包含 Google AI Studio API Key：
    ```json
@@ -33,6 +64,8 @@ allowed-tools: Bash(python .claude/skills/image-gen/scripts/generate_image.py:*)
    可选通过本地代理 (默认 `127.0.0.1:7890`) 访问。
 
 2. **Python 环境**：需要 Python 3.x 和 `requests` 库
+
+> 下文所有 prompt 写法、风格锚点、模板对两条渠道通用，两个脚本的命令行参数（`--prompt` / `--output` / `--aspect-ratio`）完全一致，可直接互换。
 
 ## 执行流程
 
@@ -206,9 +239,9 @@ Chinese text labels, 中文标注,
    mkdir -p [文章目录]/images
    ```
 
-2. 生成封面图（16:9）：
+2. 生成封面图（16:9）—— 默认渠道 A：
    ```bash
-   python .claude/skills/image-gen/scripts/generate_image.py \
+   python3 ~/.claude/skills/image-gen/scripts/codex_image.py \
      --prompt "[封面图内容描述] + [风格锚点字符串]" \
      --output "[文章目录]/images/cover.png" \
      --aspect-ratio "16:9"
@@ -216,19 +249,40 @@ Chinese text labels, 中文标注,
 
 3. 依次生成 3-5 张插图（4:3）：
    ```bash
-   python .claude/skills/image-gen/scripts/generate_image.py \
+   python3 ~/.claude/skills/image-gen/scripts/codex_image.py \
      --prompt "[插图内容描述 - 思维导图/流程图/概念图] + [风格锚点字符串]" \
      --output "[文章目录]/images/img_01.png" \
      --aspect-ratio "4:3"
    ```
    重复上述命令，生成 img_02.png, img_03.png 等。
 
-**脚本位置**：`.claude/skills/image-gen/scripts/generate_image.py`
+4. **某张图失败时**（脚本退出码非 0），换渠道 B 重试同一张：
+   ```bash
+   python3 ~/.claude/skills/image-gen/scripts/generate_image.py \
+     --prompt "[同一段 prompt]" \
+     --output "[同一路径]" \
+     --aspect-ratio "[同一比例]"
+   ```
+   两个脚本参数完全一致，只需替换脚本名。
 
-**脚本参数**：
+**脚本位置**：
+- 渠道 A：`~/.claude/skills/image-gen/scripts/codex_image.py`
+- 渠道 B：`~/.claude/skills/image-gen/scripts/generate_image.py`
+- 若项目目录下有本技能的本地副本（`.claude/skills/image-gen/` 或 `claude-config/skills/image-gen/`），用项目内路径即可
+
+**公共参数**（两个脚本相同）：
 - `--prompt`：图片生成 prompt（必需，包含内容描述 + 风格锚点）
 - `--output`：输出文件路径（必需）
-- `--aspect-ratio`：宽高比，支持 16:9, 4:3, 1:1（默认 4:3）
+- `--aspect-ratio`：宽高比，支持 16:9, 4:3, 1:1, 9:16, 3:4, 3:2, 2:3, 21:9（默认 4:3）
+
+**codex_image.py 专有参数**：
+- `--model`：指定模型（默认先用 `~/.codex/config.toml` 的默认模型，失败再退到 `gpt-5.5` → `gpt-5.4`）
+- `--timeout`：单次调用超时秒数（默认 600）
+- `--verbose`：打印 codex 完整输出，排错时用
+
+**generate_image.py 专有参数**：
+- `--model`：Gemini 模型名（默认 `gemini-3.1-flash-image-preview`）
+- `--proxy` / `--no-proxy`：代理设置
 
 ### 阶段五：图片插入
 
@@ -260,10 +314,28 @@ Chinese text labels, 中文标注,
 
 ## 错误处理
 
-### API 调用失败
+### 渠道 A（codex）失败 → 换渠道 B
+
+`codex_image.py` 退出码非 0 就是失败信号，直接用同样的参数改跑 `generate_image.py`，不要在渠道 A 上反复重试。常见原因：
+
+| 现象 | 原因 | 处理 |
+|:--|:--|:--|
+| `找不到 codex 命令` | codex 未安装或不在 PATH | 换渠道 B |
+| `requires a newer version of Codex` | config 里的模型比本地 codex 版本新 | 脚本会自动换下一个候选模型；都失败则 `codex update` 或换渠道 B |
+| `401` / 要求登录 | codex 未登录 | 换渠道 B，另行 `codex login` |
+| `未产出图片文件` | 内容被拒或 agent 中途放弃 | 简化 prompt 再试一次，仍失败换渠道 B |
+| `codex 执行超时` | 单张超过 600 秒 | 加 `--timeout`，或换渠道 B |
+
+排错时加 `--verbose` 看 codex 完整输出。
+
+### 渠道 B（Gemini）API 调用失败
 - 检查 `~/.claude/config.json` 中的 API Key 是否正确
-- 确认网络连接正常
+- 确认代理可用（默认 `127.0.0.1:7890`），或加 `--no-proxy`
 - 查看脚本输出的错误信息
+
+### 比例不对
+- 渠道 A 没有尺寸参数，比例靠提示词约束。脚本发现偏差超过 15% 会打印警告
+- 对比例有硬要求（如公众号封面必须 16:9）时，看到警告就改用渠道 B 重出这张
 
 ### 图片生成失败
 - 简化 prompt，减少复杂描述
@@ -340,12 +412,13 @@ friendly editorial illustration, 4K resolution,
 
 ## 注意事项
 
-1. **生成时间**：每张图片约需 10-30 秒
-2. **API 费用**：Gemini 3 Pro Image 按 token 计费
+1. **生成时间**：渠道 A 每张约 1-3 分钟（要跑一轮 codex agent），渠道 B 每张约 10-30 秒。带中文标注的信息海报值得等渠道 A；纯装饰图用渠道 B 更划算。多张图建议逐张串行，便于失败时定位到具体哪一张
+2. **费用**：渠道 A 走 codex 订阅额度，渠道 B 按 Gemini token 计费
 3. **版权**：AI 生成图片可用于个人和商业用途
-4. **质量检查**：生成后请检查图片是否符合预期
+4. **质量检查**：生成后用 Read 工具看一眼图片，确认中文标签没写错、比例符合预期
 
 ## 参考文件
 
 - **`prompt-templates.md`**：各类文章的 prompt 模板示例（同目录下）
-- **`.claude/skills/image-gen/scripts/generate_image.py`**：图片生成 Python 脚本
+- **`scripts/codex_image.py`**：渠道 A，codex 内置 image_gen（默认）
+- **`scripts/generate_image.py`**：渠道 B，Gemini API（回退）
